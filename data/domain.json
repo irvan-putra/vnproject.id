@@ -1,0 +1,16 @@
+{
+  "check": "domain",
+  "ran_at": "2026-12-01T11:13:01+07:00",
+  "status": "ok",
+  "domain": {
+    "domain": "vnproject.id",
+    "status": "ok",
+    "https": true,
+    "cert_expires": "2027-02-24",
+    "cert_days_left": 85,
+    "domain_expires": "2027-02-17",
+    "domain_days_left": 78
+  },
+  "expected_interval_hours": 168,
+  "note": "TLS days-left and RDAP expiry, all public data. Registrar auto-renew state is not visible."
+}
