@@ -1,12 +1,15 @@
 name: domain
-# Weekly check of this site's own domain (TLS certificate days-left plus
-# RDAP expiry), moved out of saksi on 2026-12-01 at his ask: each
-# domain-owning repo watches its own domain. A red run means an
-# unexpected TLS or read failure; a known parked-domain state reports
-# attention without failing. Report-only.
+# Weekly TLS check plus a monthly registration (RDAP) expiry lookup for this
+# domain, moved out of saksi on 2026-12-01 at his ask: each domain-owning repo
+# watches its own domain. Cadence set 2026-12-11 from his review choice
+# (active domains: "keep weekly TLS, use alerts or monthly RDAP for expiry"):
+# the certificate stays on the weekly run, the registry lookup drops to once a
+# month, and a manual run checks both. A red run means an unexpected TLS or
+# read failure.
 on:
   schedule:
-    - cron: '0 2 * * 1'   # Mondays 09:00 WIB; github may delay scheduled runs
+    - cron: '0 2 * * 1'   # Mondays 09:00 WIB: certificate only
+    - cron: '0 2 1 * *'   # 1st of the month, 09:00 WIB: certificate plus expiry
   workflow_dispatch:
 permissions:
   contents: write
@@ -21,7 +24,12 @@ jobs:
       - id: check
         run: |
           set +e
-          python3 scripts/domain.py
+          # Weekly run: certificate only. Monthly run and manual runs: both.
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "0 2 1 * *" ]; then
+            python3 scripts/domain.py --tls-only
+          else
+            python3 scripts/domain.py
+          fi
           echo "code=$?" >> "$GITHUB_OUTPUT"
       - name: Commit result
         if: always()
