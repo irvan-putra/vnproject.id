@@ -1,16 +1,18 @@
 {
   "check": "domain",
-  "ran_at": "2026-12-11T00:21:56+07:00",
+  "ran_at": "2026-12-11T00:24:58+07:00",
   "mode": "full",
-  "status": "failed",
+  "status": "ok",
   "domain": {
     "domain": "vnproject.id",
     "https": true,
     "cert_expires": "2027-02-24",
     "cert_days_left": 75,
-    "tls_checked_at": "2026-12-11T00:21:56+07:00",
-    "rdap_error": "TimeoutError",
-    "status": "failed"
+    "tls_checked_at": "2026-12-11T00:24:58+07:00",
+    "domain_expires": "2027-02-17",
+    "expiry_checked_at": "2026-12-11T00:24:58+07:00",
+    "domain_days_left": 68,
+    "status": "ok"
   },
   "expected_interval_hours": 168,
   "note": "TLS days-left and RDAP expiry, all public data. Registrar auto-renew state is not visible."
