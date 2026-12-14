@@ -1,17 +1,17 @@
 {
   "check": "domain",
-  "ran_at": "2026-12-11T00:24:58+07:00",
-  "mode": "full",
+  "ran_at": "2026-12-14T23:45:20+07:00",
+  "mode": "tls",
   "status": "ok",
   "domain": {
     "domain": "vnproject.id",
     "https": true,
     "cert_expires": "2027-02-24",
-    "cert_days_left": 75,
-    "tls_checked_at": "2026-12-11T00:24:58+07:00",
+    "cert_days_left": 71,
+    "tls_checked_at": "2026-12-14T23:45:20+07:00",
     "domain_expires": "2027-02-17",
     "expiry_checked_at": "2026-12-11T00:24:58+07:00",
-    "domain_days_left": 68,
+    "domain_days_left": 65,
     "status": "ok"
   },
   "expected_interval_hours": 168,
