@@ -1,6 +1,6 @@
 """vnproject.id watch: TLS certificate days-left and registration (RDAP) expiry.
 
-Moved out of saksi on 2026-12-01 at Irvan's ask: each domain-owning repo
+Moved into this repo on 2026-12-01 at Irvan's ask: each domain-owning repo
 watches its own domain. Cadence set 2026-12-11 from his review choice
 (6, active domains): the certificate is still checked weekly and the RDAP expiry
 lookup moved to once a month.

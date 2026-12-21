@@ -1,6 +1,6 @@
 name: domain
 # Weekly TLS check plus a monthly registration (RDAP) expiry lookup for this
-# domain, moved out of saksi on 2026-12-01 at his ask: each domain-owning repo
+# domain, moved into this repo on 2026-12-01 at his ask: each domain-owning repo
 # watches its own domain. Cadence set 2026-12-11 from his review choice
 # (active domains: "keep weekly TLS, use alerts or monthly RDAP for expiry"):
 # the certificate stays on the weekly run, the registry lookup drops to once a
