@@ -17,6 +17,7 @@ is checked out or executed.
     GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/name GITHUB_EVENT_PATH=... \
         python3 ci/record-contributor.py
 """
+
 import base64
 import json
 import os
@@ -57,8 +58,9 @@ def call(method, path, body=None, accept="application/vnd.github+json"):
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
-        raise SystemExit("record-contributor: %s %s failed: %s %s"
-                         % (method, path, e.code, e.read()[:300]))
+        raise SystemExit(
+            f"record-contributor: {method} {path} failed: {e.code} {e.read()[:300]}"
+        ) from None
     return json.loads(raw) if raw.strip() else {}
 
 
@@ -67,9 +69,9 @@ def pages(path):
     out, page = [], 1
     while True:
         sep = "&" if "?" in path else "?"
-        batch = call("GET", "%s%sper_page=100&page=%d" % (path, sep, page))
+        batch = call("GET", f"{path}{sep}per_page=100&page={page}")
         if not isinstance(batch, list):
-            raise SystemExit("record-contributor: %s did not answer a list" % path)
+            raise SystemExit(f"record-contributor: {path} did not answer a list")
         out.extend(batch)
         if len(batch) < 100:
             return out
@@ -96,14 +98,17 @@ def addresses_in(text, field):
 
 def bot(name, email):
     """Whether an identity is a platform bot's rather than a person's."""
-    return ("[bot]" in (email or "") or "[bot]" in (name or "")
-            or email == "%s@%s" % (PLATFORM_SENDER, PLATFORM_DOMAIN))
+    return (
+        "[bot]" in (email or "")
+        or "[bot]" in (name or "")
+        or email == f"{PLATFORM_SENDER}@{PLATFORM_DOMAIN}"
+    )
 
 
 def read_file(repo, path):
     """A file's text and blob sha on the default branch, or (None, None)."""
     try:
-        got = call("GET", "/repos/%s/contents/%s" % (repo, path))
+        got = call("GET", f"/repos/{repo}/contents/{path}")
     except SystemExit:
         return None, None
     if got.get("encoding") != "base64" or not got.get("content"):
@@ -128,13 +133,17 @@ def main():
     maintainers, _ = read_file(repo, MAINTAINERS)
     contributors, sha = read_file(repo, CONTRIBUTORS)
     if maintainers is None:
-        sys.exit("record-contributor: %s is unreadable, so nobody can be recorded" % MAINTAINERS)
+        sys.exit(
+            f"record-contributor: {MAINTAINERS} is unreadable, so nobody can be recorded"
+        )
     if contributors is None:
-        sys.exit("record-contributor: %s is unreadable, so nobody can be recorded" % CONTRIBUTORS)
+        sys.exit(
+            f"record-contributor: {CONTRIBUTORS} is unreadable, so nobody can be recorded"
+        )
 
     allowed = addresses_in(maintainers, "M") | addresses_in(contributors, "E")
     new = {}
-    for commit in pages("/repos/%s/pulls/%d/commits" % (repo, number)):
+    for commit in pages(f"/repos/{repo}/pulls/{number}/commits"):
         for field in ("author", "committer"):
             who = (commit.get("commit") or {}).get(field) or {}
             email = (who.get("email") or "").strip()
@@ -144,21 +153,25 @@ def main():
             new.setdefault(email.lower(), name or email)
 
     if not new:
-        print("record-contributor: nothing to record for #%s" % number)
+        print(f"record-contributor: nothing to record for #{number}")
         return 0
 
     body = contributors
     if not body.endswith("\n"):
         body += "\n"
     for email in sorted(new):
-        body += ("\nN: %s\nE: %s\nD: author of pull request #%s\n"
-                 % (new[email], email, number))
-    message = "contributors: record %s from #%s" % (
-        ", ".join(sorted(new.values())), number)
-    call("PUT", "/repos/%s/contents/%s" % (repo, CONTRIBUTORS),
-         {"message": message, "content": base64.b64encode(body.encode()).decode(),
-          "sha": sha})
-    print("record-contributor: recorded %s for #%s" % (", ".join(sorted(new)), number))
+        body += f"\nN: {new[email]}\nE: {email}\nD: author of pull request #{number}\n"
+    message = f"contributors: record {', '.join(sorted(new.values()))} from #{number}"
+    call(
+        "PUT",
+        f"/repos/{repo}/contents/{CONTRIBUTORS}",
+        {
+            "message": message,
+            "content": base64.b64encode(body.encode()).decode(),
+            "sha": sha,
+        },
+    )
+    print(f"record-contributor: recorded {', '.join(sorted(new))} for #{number}")
     return 0
 
 
