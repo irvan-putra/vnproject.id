@@ -6,10 +6,10 @@
 #   D:  what they contributed, and where the record of it is
 #
 # ci/git-identity.sh reads the E: lines: an address recorded here passes the push
-# guard, and patuh's identity check allows it too. A pull request that brings
-# someone new records them here on its own (.github/workflows/contributors.yml),
-# so recording a contributor is part of accepting their pull request and nobody
-# has to remember it. An empty list means every commit here is the maintainer's.
+# guard, and patuh's identity check allows it too.
+# How a new contributor is recorded, and why it happens before the merge, is
+# "Adding a contributor" in CONTRIBUTING.md.
+# An empty list means every commit here is the maintainer's.
 
 N: vnprojectid
 E: vnprojectid@gmail.com
