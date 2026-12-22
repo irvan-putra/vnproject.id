@@ -5,14 +5,16 @@ Run by .github/workflows/contributors.yml. A commit from someone new carries an
 address that neither MAINTAINERS nor CONTRIBUTORS names, and the push guard and
 patuh's identity check both refuse that: they are allowlists of recorded people,
 so an address nobody recorded is indistinguishable from an address an agent
-invented. This records the real ones, from the pull request that brought them.
+invented. This records the real ones, from the pull request that brought them or
+from the push that landed them.
 
-Recorded at the pull request, not at the merge: the entry has to exist before the
-commit lands on the default branch, or the merge itself is the commit that fails
-the gate. Recording is part of accepting the pull request.
+A pull request from a branch in this repository is recorded when it arrives, so
+the entry exists before the commit lands. A pull request from a fork gets a
+read-only token and cannot write, so the push to the default branch records its
+authors a moment after the merge.
 
-Only pull request metadata is read through the API. Nothing from the pull request
-is checked out or executed.
+Only commit metadata is read through the API or the push payload. Nothing from
+the pull request is checked out or executed.
 
     GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/name GITHUB_EVENT_PATH=... \
         python3 ci/record-contributor.py
@@ -126,9 +128,22 @@ def main():
     with open(event_path, encoding="utf-8") as f:
         event = json.load(f)
     pr = event.get("pull_request") or {}
-    number = event.get("number") or pr.get("number")
-    if not number:
-        sys.exit("record-contributor: the event names no pull request")
+    if pr:
+        number = event.get("number") or pr.get("number")
+        if not number:
+            sys.exit("record-contributor: the event names no pull request")
+        commits = pages(f"/repos/{repo}/pulls/{number}/commits")
+        source = f"pull request #{number}"
+    else:
+        commits = event.get("commits") or []
+        ref = event.get("ref") or ""
+        branch = (
+            ref.split("refs/heads/", 1)[1] if ref.startswith("refs/heads/") else ref
+        )
+        day = max((c.get("timestamp") or "" for c in commits), default="")[:10]
+        source = f"a push to {branch}" if branch else "a push"
+        if day:
+            source += f" on {day}"
 
     maintainers, _ = read_file(repo, MAINTAINERS)
     contributors, sha = read_file(repo, CONTRIBUTORS)
@@ -143,9 +158,12 @@ def main():
 
     allowed = addresses_in(maintainers, "M") | addresses_in(contributors, "E")
     new = {}
-    for commit in pages(f"/repos/{repo}/pulls/{number}/commits"):
+    for commit in commits:
+        # A pull request's commits answer {"commit": {...}}; a push payload's are
+        # already flat. Both carry author and committer the same way underneath.
+        payload = commit.get("commit") or commit
         for field in ("author", "committer"):
-            who = (commit.get("commit") or {}).get(field) or {}
+            who = payload.get(field) or {}
             email = (who.get("email") or "").strip()
             name = (who.get("name") or "").strip()
             if not email or email.lower() in allowed or bot(name, email):
@@ -153,15 +171,15 @@ def main():
             new.setdefault(email.lower(), name or email)
 
     if not new:
-        print(f"record-contributor: nothing to record for #{number}")
+        print(f"record-contributor: nothing to record from {source}")
         return 0
 
     body = contributors
     if not body.endswith("\n"):
         body += "\n"
     for email in sorted(new):
-        body += f"\nN: {new[email]}\nE: {email}\nD: author of pull request #{number}\n"
-    message = f"contributors: record {', '.join(sorted(new.values()))} from #{number}"
+        body += f"\nN: {new[email]}\nE: {email}\nD: author of {source}\n"
+    message = f"contributors: record {', '.join(sorted(new.values()))} from {source}"
     call(
         "PUT",
         f"/repos/{repo}/contents/{CONTRIBUTORS}",
@@ -171,7 +189,7 @@ def main():
             "sha": sha,
         },
     )
-    print(f"record-contributor: recorded {', '.join(sorted(new))} for #{number}")
+    print(f"record-contributor: recorded {', '.join(sorted(new))} from {source}")
     return 0
 
 

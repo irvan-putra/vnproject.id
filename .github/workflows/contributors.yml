@@ -5,28 +5,35 @@ name: record contributors
 # identity check will accept a commit that carries it. Both are allowlists of
 # recorded people, so an address nobody recorded cannot be told apart from an
 # address an agent invented. This records the real ones: every identity in a pull
-# request that neither MAINTAINERS nor CONTRIBUTORS names is added to
-# CONTRIBUTORS on the default branch. Recording is part of accepting the pull
-# request, and nothing has to be remembered by hand.
+# request, or in a push to the default branch, that neither MAINTAINERS nor
+# CONTRIBUTORS names is added to CONTRIBUTORS. Recording is part of accepting the
+# contribution, and nothing has to be remembered by hand.
 #
-# Recorded when the pull request arrives, not only when it merges: the entry has
-# to be there before the commit lands on the default branch, or the merge itself
-# is the commit that fails the gate. The merged event runs it again, which costs
-# nothing when everything is already recorded.
-#
-# pull_request_target, not pull_request: a pull request from a fork gets a
-# read-only token, and this has to write. It is safe here because nothing from
-# the pull request is checked out or run: the job reads the pull request's commit
-# metadata through the API and edits one file on the default branch.
+# pull_request and push, not pull_request_target. GitHub's default event policy
+# blocks pull_request_target in public repositories, so a workflow that starts
+# with it does not even load: every run is a startup_failure with no job and no
+# log (seen on 2026-12-22, kapan's coverage branch). The pair here needs no policy
+# change and no elevated trust. A pull request from a branch in this repository
+# gets a token that can write, so it is recorded before it merges; a pull request
+# from a fork gets a read-only token and cannot, so the push that lands it records
+# it a moment later, from the commits that push carried.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   record:
+    # A pull request from a fork cannot write its own record: the job is skipped
+    # there and the push that lands the work does it with a token that can.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
