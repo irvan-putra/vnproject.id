@@ -1,0 +1,36 @@
+name: record contributors
+
+# A pull request from someone new is how an outside contribution arrives, and
+# their address has to be on a recorded list before the push guard and patuh's
+# identity check will accept a commit that carries it. Both are allowlists of
+# recorded people, so an address nobody recorded cannot be told apart from an
+# address an agent invented. This records the real ones: every identity in a pull
+# request that neither MAINTAINERS nor CONTRIBUTORS names is added to
+# CONTRIBUTORS on the default branch. Recording is part of accepting the pull
+# request, and nothing has to be remembered by hand.
+#
+# Recorded when the pull request arrives, not only when it merges: the entry has
+# to be there before the commit lands on the default branch, or the merge itself
+# is the commit that fails the gate. The merged event runs it again, which costs
+# nothing when everything is already recorded.
+#
+# pull_request_target, not pull_request: a pull request from a fork gets a
+# read-only token, and this has to write. It is safe here because nothing from
+# the pull request is checked out or run: the job reads the pull request's commit
+# metadata through the API and edits one file on the default branch.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record the authors this repository does not know
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 ci/record-contributor.py

@@ -1,0 +1,16 @@
+# Everyone whose commits are in this repository and who is not the maintainer
+# named in MAINTAINERS, in the shape of the Linux kernel's CREDITS file:
+#
+#   N:  the name their commits carry
+#   E:  the address their commits carry
+#   D:  what they contributed, and where the record of it is
+#
+# ci/git-identity.sh reads the E: lines: an address recorded here passes the push
+# guard, and patuh's identity check allows it too. A pull request that brings
+# someone new records them here on its own (.github/workflows/contributors.yml),
+# so recording a contributor is part of accepting their pull request and nobody
+# has to remember it. An empty list means every commit here is the maintainer's.
+
+N: vnprojectid
+E: vnprojectid@gmail.com
+D: the one commit made through the web UI

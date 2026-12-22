@@ -1,0 +1,17 @@
+# Who maintains this repository: the maintainer's name, the address every commit
+# here carries, and what the entry covers. The fields are the Linux kernel
+# MAINTAINERS file's, the shape CNCF projects also follow:
+#
+#   M:  the maintainer, written "Name <address>"
+#   S:  the status of the entry: Maintained, Odd fixes, Orphan
+#   F:  the paths the entry covers, as globs
+
+MAINTAINER
+M:	Irvan Putra <irvan.putra@gmail.com>
+S:	Maintained
+F:	*
+
+# ci/git-identity.sh reads the first M: entry above: it sets the commit identity
+# from that address and refuses to go on when the file names none, and ci/push.sh
+# refuses to publish a commit that carries any other. Commits here are authored
+# and committed as irvan-putra with that address.

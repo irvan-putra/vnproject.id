@@ -5,11 +5,11 @@
 #
 # Defaults to origin and the current branch. Before pushing it sets the
 # identity from ci/git-identity.sh, then refuses to push when any commit in
-# the range carries an author or committer that is not
-# irvan-putra <irvan.putra@gmail.com>, a bot's address, or an address you have
-# explicitly allowed for this push:
+# the range carries an author or committer that is not one of the addresses the
+# repository records (the maintainer in MAINTAINERS, the people in CONTRIBUTORS),
+# a bot's address, or an address you have explicitly allowed for this push:
 #
-#     PUSH_IDENTITY_ALLOW="someone@example.org" ci/push.sh
+#     PUSH_IDENTITY_ALLOW="someone@example.com" ci/push.sh
 #
 # After pushing it reads the branch back from the remote and fails when the
 # tip there is not the commit it verified.
@@ -38,17 +38,20 @@ else
     range="HEAD"
 fi
 
-bad=$(git log --format='%H%x09%an <%ae>%x09%cn <%ce>' "$range" | awk -F'\t' -v ok="$GIT_IDENTITY_EMAIL" -v also="$GIT_IDENTITY_ALSO" -v allow="${PUSH_IDENTITY_ALLOW:-}" '
-BEGIN { n = split(allow, list, " "); for (i = 1; i <= n; i++) if (list[i] != "") allowed[list[i]] = 1 }
+bad=$(git log --format='%H%x09%an <%ae>%x09%cn <%ce>' "$range" | awk -F'\t' -v ok="$GIT_IDENTITY_EMAIL" -v platform="$GIT_IDENTITY_PLATFORM_EMAIL" -v recorded="$GIT_IDENTITY_ALLOWED" -v allow="${PUSH_IDENTITY_ALLOW:-}" '
+BEGIN {
+    n = split(recorded, list, " "); for (i = 1; i <= n; i++) if (list[i] != "") allowed[list[i]] = 1
+    allowed[platform] = 1
+    n = split(allow, list, " "); for (i = 1; i <= n; i++) if (list[i] != "") allowed[list[i]] = 1
+}
 {
     for (f = 2; f <= 3; f++) {
         who = $f
         email = who
         sub(/^.*</, "", email)
         sub(/>.*$/, "", email)
-        if (email == ok || email == also) continue
         if (email in allowed) continue
-        if (email ~ /\[bot\]/ || email == "noreply@github.com") continue
+        if (email ~ /\[bot\]/ || email == platform) continue
         printf "%s %s\n", substr($1, 1, 12), who
     }
 }')
