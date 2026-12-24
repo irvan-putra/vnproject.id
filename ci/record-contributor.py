@@ -26,9 +26,9 @@ What it reads, and what it does not:
 - never the maintainer. This file writes the allowlist the push guard and the
   identity check read, so an entry for the maintainer, or for an address one or
   two edits from his, is how the allowlist starts accepting the identity it
-  exists to refuse. On 2026-12-25 a commit carried irvan.puta@gmail.com, one
-  letter short of the MAINTAINERS address, and this recorder wrote it into
-  bendang's CONTRIBUTORS, after which the push guard accepted it. The maintainer
+  exists to refuse. On 2026-12-25 a commit carried the MAINTAINERS address with
+  one letter dropped, and this recorder wrote it into bendang's CONTRIBUTORS,
+  after which the push guard accepted it. The maintainer
   is never a contributor of his own repository: not by his name, not by his
   address, not by an address one or two edits from his on the same domain.
 
@@ -174,8 +174,8 @@ def maintainer_shaped(email, name, maintainers):
     The maintainer is never a contributor of his own repository, and this is the
     one place the shapes are spelled: his address, the GitHub noreply form of it,
     his name, and an address one or two edits from his on the same domain. The
-    last shape is the one that got through on 2026-12-25 (irvan.puta@gmail.com,
-    one letter short), and it is refused by distance rather than by name, because
+    last shape is the one that got through on 2026-12-25 (the MAINTAINERS address
+    with one letter dropped), and it is refused by distance rather than by name, because
     the next typo is a different letter.
     """
     email = (email or "").strip().lower()

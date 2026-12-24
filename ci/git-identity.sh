@@ -23,8 +23,8 @@
 # contributors bot records the authors a push carries, so a push that carries a
 # mistyped maintainer address records that address, and an allowlist built from
 # CONTRIBUTORS would then accept the very address the guard exists to refuse.
-# On 2026-12-25 that address was irvan.puta@gmail.com, one letter short of the
-# MAINTAINERS one. So the maintainer is never a contributor of his own
+# On 2026-12-25 that address was the MAINTAINERS one with the r dropped from the
+# surname. So the maintainer is never a contributor of his own
 # repository: an entry naming his name, his address, or an address one or two
 # edits from his on the same domain is dropped from the allowlist, and
 # ci/push.sh refuses a commit that carries one.

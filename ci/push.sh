@@ -15,8 +15,8 @@
 # address within one or two edits of the MAINTAINERS one on the same domain, the
 # maintainer's own address, or a commit carrying his name is never pushed, even
 # when CONTRIBUTORS records it or PUSH_IDENTITY_ALLOW names it. On 2026-12-25
-# irvan.puta@gmail.com, one letter short, was recorded in CONTRIBUTORS by the
-# contributors bot and then accepted here.
+# the MAINTAINERS address with one letter dropped was recorded in CONTRIBUTORS
+# by the contributors bot and then accepted here.
 #
 # After pushing it reads the branch back from the remote and fails when the
 # tip there is not the commit it verified.
