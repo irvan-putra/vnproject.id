@@ -11,6 +11,13 @@
 #
 #     PUSH_IDENTITY_ALLOW="someone@example.com" ci/push.sh
 #
+# The maintainer is refused whatever any list says (changed 2026-12-25): an
+# address within one or two edits of the MAINTAINERS one on the same domain, the
+# maintainer's own address, or a commit carrying his name is never pushed, even
+# when CONTRIBUTORS records it or PUSH_IDENTITY_ALLOW names it. On 2026-12-25
+# irvan.puta@gmail.com, one letter short, was recorded in CONTRIBUTORS by the
+# contributors bot and then accepted here.
+#
 # After pushing it reads the branch back from the remote and fails when the
 # tip there is not the commit it verified.
 set -eu
@@ -38,29 +45,60 @@ else
     range="HEAD"
 fi
 
-bad=$(git log --format='%H%x09%an <%ae>%x09%cn <%ce>' "$range" | awk -F'\t' -v ok="$GIT_IDENTITY_EMAIL" -v platform="$GIT_IDENTITY_PLATFORM_EMAIL" -v recorded="$GIT_IDENTITY_ALLOWED" -v allow="${PUSH_IDENTITY_ALLOW:-}" '
-BEGIN {
-    n = split(recorded, list, " "); for (i = 1; i <= n; i++) if (list[i] != "") allowed[list[i]] = 1
-    allowed[platform] = 1
-    n = split(allow, list, " "); for (i = 1; i <= n; i++) if (list[i] != "") allowed[list[i]] = 1
+# One identity may this push carry: a recorded address, a bot, the platform's
+# own sender, or an address named for this push alone.
+identity_allowed() {  # email name
+    case " $GIT_IDENTITY_ALLOWED $GIT_IDENTITY_PLATFORM_EMAIL ${PUSH_IDENTITY_ALLOW:-} " in
+        *" $1 "*) return 0 ;;
+    esac
+    case "$1" in
+        *"[bot]"*|"$GIT_IDENTITY_PLATFORM_EMAIL") return 0 ;;
+    esac
+    case "${2:-}" in
+        *"[bot]"*) return 0 ;;
+    esac
+    return 1
 }
-{
-    for (f = 2; f <= 3; f++) {
-        who = $f
-        email = who
-        sub(/^.*</, "", email)
-        sub(/>.*$/, "", email)
-        if (email in allowed) continue
-        if (email ~ /\[bot\]/ || email == platform) continue
-        printf "%s %s\n", substr($1, 1, 12), who
-    }
-}')
+
+bad=""
+refuse_identity() {  # sha name email
+    # The maintainer's own address is the checked identity itself: it is what
+    # every commit here carries, so it is allowed before the shape test runs.
+    if [ "$3" = "$GIT_IDENTITY_EMAIL" ]; then
+        return 0
+    fi
+    if _why=$(git_identity_maintainer_shaped "$3" "$2"); then
+        bad="$bad
+  $(printf '%.12s' "$1") $2 <$3>: $_why, and a contributor is never the maintainer"
+        return 0
+    fi
+    if identity_allowed "$3" "$2"; then
+        return 0
+    fi
+    bad="$bad
+  $(printf '%.12s' "$1") $2 <$3>"
+}
+
+# Author and committer both: this environment exports a committer identity of
+# its own, which is exactly what the guard is for. Read through a file, so the
+# refusals collected here survive the loop.
+_log=$(mktemp)
+trap 'rm -f "$_log"' EXIT
+git log --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$range" > "$_log"
+while IFS='	' read -r _sha _an _ae _cn _ce; do
+    [ -n "$_sha" ] || continue
+    refuse_identity "$_sha" "$_an" "$_ae"
+    refuse_identity "$_sha" "$_cn" "$_ce"
+done < "$_log"
+rm -f "$_log"
+trap - EXIT
 
 if [ -n "$bad" ]; then
     echo "ci/push.sh: refusing to push, these commits do not carry the checked identity $GIT_IDENTITY_EMAIL:" >&2
-    echo "$bad" | sed 's/^/  /' >&2
+    echo "$bad" >&2
     echo "ci/push.sh: rewrite them (git commit --amend --reset-author, or rebase) or pass the" >&2
-    echo "ci/push.sh: addresses you have checked in PUSH_IDENTITY_ALLOW" >&2
+    echo "ci/push.sh: addresses you have checked in PUSH_IDENTITY_ALLOW. The maintainer's own" >&2
+    echo "ci/push.sh: name and address, and an address one or two edits from it, are never allowed." >&2
     exit 1
 fi
 

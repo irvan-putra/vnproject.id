@@ -23,6 +23,14 @@ What it reads, and what it does not:
   domain, on the owner's site domain, on a domain that cannot receive mail, or a
   GitHub noreply address GitHub never issued is refused here rather than
   recorded, so the recorder can never widen the allowlist with an invention.
+- never the maintainer. This file writes the allowlist the push guard and the
+  identity check read, so an entry for the maintainer, or for an address one or
+  two edits from his, is how the allowlist starts accepting the identity it
+  exists to refuse. On 2026-12-25 a commit carried irvan.puta@gmail.com, one
+  letter short of the MAINTAINERS address, and this recorder wrote it into
+  bendang's CONTRIBUTORS, after which the push guard accepted it. The maintainer
+  is never a contributor of his own repository: not by his name, not by his
+  address, not by an address one or two edits from his on the same domain.
 
 Only commit metadata is read through the API or the push payload. Nothing from
 the push is checked out or executed.
@@ -109,6 +117,88 @@ def addresses_in(text, field):
     return found
 
 
+def maintainers_in(text):
+    """The maintainer entries a MAINTAINERS file names, as (name, address).
+
+    The same M: shape addresses_in reads, with the name kept: the name is half
+    of what tells the maintainer apart from a contributor, and a commit can
+    carry his name with somebody else's address.
+    """
+    found = []
+    for line in (text or "").splitlines():
+        m = re.match(r"^M:[ \t]*([^<]*)<([^>]+)>", line)
+        if m:
+            found.append((m.group(1).strip(), m.group(2).strip().lower()))
+    return found
+
+
+def edits(a, b):
+    """How many single-character edits turn one short string into the other.
+
+    The plain Levenshtein distance, two rows at a time. It is here because the
+    address that started this rule was the maintainer's with one letter
+    missing, and no list of known-bad addresses can hold the next one.
+    """
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def normalised_name(name):
+    """A name with its separators read as spaces, lowercased.
+
+    irvan-putra, Irvan Putra and irvan_putra are one person's name.
+    """
+    return re.sub(r"[\s_-]+", " ", (name or "").strip().lower()).strip()
+
+
+def plain_local(local):
+    """An address's local part with what a mail provider ignores taken out:
+    the dots Gmail does not read, and a +tag suffix."""
+    return local.split("+", 1)[0].replace(".", "")
+
+
+def maintainer_shaped(email, name, maintainers):
+    """Why this identity is the maintainer rather than a contributor, or None.
+
+    The maintainer is never a contributor of his own repository, and this is the
+    one place the shapes are spelled: his address, the GitHub noreply form of it,
+    his name, and an address one or two edits from his on the same domain. The
+    last shape is the one that got through on 2026-12-25 (irvan.puta@gmail.com,
+    one letter short), and it is refused by distance rather than by name, because
+    the next typo is a different letter.
+    """
+    email = (email or "").strip().lower()
+    name = (name or "").strip()
+    local, _, domain = email.partition("@")
+    for who, address in maintainers:
+        if email and email == address:
+            return "the maintainer's own address"
+        m_local, _, m_domain = address.partition("@")
+        if domain and domain == m_domain:
+            if edits(local, m_local) <= 2:
+                return "one or two edits from the maintainer's address"
+            if plain_local(local) == plain_local(m_local):
+                return "the maintainer's address with the dots or a tag changed"
+        login = normalised_name(who).replace(" ", "-")
+        if login and domain == "users.noreply.github.com":
+            if re.sub(r"^\d+\+", "", local) == login:
+                return "the maintainer's own GitHub noreply address"
+        if name and normalised_name(who) == normalised_name(name):
+            return "the maintainer's own name"
+    return None
+
+
 def bot(name, email):
     """Whether an identity is a platform bot's rather than a person's."""
     return (
@@ -148,7 +238,7 @@ def invented(email):
     return None
 
 
-def new_entries(commits, allowed):
+def new_entries(commits, allowed, maintainers=()):
     """The addresses a push's commits carry as their authors that nobody records.
 
     Authors only. A committer is whoever ran the command, and a recorded
@@ -168,6 +258,10 @@ def new_entries(commits, allowed):
         email = (who.get("email") or "").strip().lower()
         name = (who.get("name") or "").strip()
         if not email or email in allowed or bot(name, email):
+            continue
+        shaped = maintainer_shaped(email, name, maintainers)
+        if shaped:
+            refused.append((email, shaped))
             continue
         why = invented(email)
         if why:
@@ -244,14 +338,15 @@ def main():
         )
 
     allowed = addresses_in(maintainers, "M") | addresses_in(contributors, "E")
-    new, refused = new_entries(commits, allowed)
+    new, refused = new_entries(commits, allowed, maintainers_in(maintainers))
     for email, why in refused:
         print(f"record-contributor: not recording {email}: {why}", file=sys.stderr)
     if refused:
         sys.exit(
-            "record-contributor: this push carries an address nobody owns. Record the"
-            f" author in {CONTRIBUTORS} by hand if the person is real, with where the"
-            " record of their work is; otherwise the commit needs a real address."
+            "record-contributor: this push carries an address this repository cannot record."
+            f" Record the author in {CONTRIBUTORS} by hand if the person is real, with where the"
+            " record of their work is; a commit that carries the maintainer's own name, address,"
+            " or an address one or two edits from it needs a real address instead."
         )
     if not new:
         print(f"record-contributor: nothing to record from {source}")

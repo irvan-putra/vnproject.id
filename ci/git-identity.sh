@@ -18,6 +18,16 @@
 # here, so do not set a name or an email by hand and do not copy an address into
 # another file. patuh fails a repository whose copy of this file, or of
 # MAINTAINERS, drifts from the canonical one in irvan-putra/patuh.
+#
+# A CONTRIBUTORS entry is not trusted blindly (changed 2026-12-25). The
+# contributors bot records the authors a push carries, so a push that carries a
+# mistyped maintainer address records that address, and an allowlist built from
+# CONTRIBUTORS would then accept the very address the guard exists to refuse.
+# On 2026-12-25 that address was irvan.puta@gmail.com, one letter short of the
+# MAINTAINERS one. So the maintainer is never a contributor of his own
+# repository: an entry naming his name, his address, or an address one or two
+# edits from his on the same domain is dropped from the allowlist, and
+# ci/push.sh refuses a commit that carries one.
 
 GIT_IDENTITY_NAME="irvan-putra"
 _top=$(git rev-parse --show-toplevel 2>/dev/null || true)
@@ -32,17 +42,11 @@ if [ -z "$GIT_IDENTITY_EMAIL" ]; then
     # return when sourced, exit when run
     return 1 2>/dev/null || exit 1
 fi
-# Everyone whose commits this repository may carry: the maintainer MAINTAINERS
-# names, and every address CONTRIBUTORS records. One space-separated list,
-# because that is the shape the push guard reads. A missing CONTRIBUTORS is a
-# repository with no contributor yet, not an error.
-GIT_IDENTITY_ALLOWED=$(
-    { sed -n 's/^M:[[:space:]]*[^<]*<\([^>]*\)>.*/\1/p' "$_maintainers" 2>/dev/null || true
-      sed -n 's/^E:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$_contributors" 2>/dev/null || true
-    }
-)
-GIT_IDENTITY_ALLOWED=$(printf '%s\n' "$GIT_IDENTITY_ALLOWED" | tr '\n' ' ')
-unset _top _maintainers _contributors
+GIT_IDENTITY_MAINTAINER="$GIT_IDENTITY_EMAIL"
+# The maintainer's name as the entry writes it, and the GitHub login form of it:
+# a contributor is never the maintainer under another spelling.
+GIT_IDENTITY_MAINTAINER_NAMES=$(sed -n 's/^M:[[:space:]]*\([^<]*\)<.*/\1/p' "$_maintainers" 2>/dev/null |
+    sed 's/[[:space:]]*$//')
 # The GitHub noreply address of the same account: a commit that carries it is
 # still his, and GitHub links it to him. Built from the account name, so this
 # file spells no address of its own.
@@ -53,6 +57,105 @@ GIT_IDENTITY_ALSO="${GIT_IDENTITY_NAME}@users.noreply.github.com"
 # somebody's detail.
 GIT_IDENTITY_PLATFORM_SENDER="noreply"
 GIT_IDENTITY_PLATFORM_EMAIL="${GIT_IDENTITY_PLATFORM_SENDER}@github.com"
+
+# The one shape test both this file and ci/push.sh ask: is this identity the
+# maintainer rather than a contributor? It prints why when it is and exits 0,
+# and exits 1 when it is not. One program, so the allowlist and the push refuse
+# the same addresses.
+_GIT_IDENTITY_SHAPED_AWK='
+function _lev(a, b,   la, lb, i, j, prev, cur, t, c) {
+    la = length(a); lb = length(b)
+    for (j = 0; j <= lb; j++) prev[j] = j
+    for (i = 1; i <= la; i++) {
+        cur[0] = i
+        for (j = 1; j <= lb; j++) {
+            c = (substr(a, i, 1) == substr(b, j, 1)) ? 0 : 1
+            t = prev[j - 1] + c
+            if (prev[j] + 1 < t) t = prev[j] + 1
+            if (cur[j - 1] + 1 < t) t = cur[j - 1] + 1
+            cur[j] = t
+        }
+        for (j = 0; j <= lb; j++) prev[j] = cur[j]
+    }
+    return prev[lb]
+}
+function _norm(s,   t) {
+    t = tolower(s)
+    gsub(/[-_]/, " ", t)
+    gsub(/[ \t]+/, " ", t)
+    sub(/^ /, "", t); sub(/ $/, "", t)
+    return t
+}
+function _plain(s,   t) {
+    t = s
+    sub(/\+.*/, "", t)
+    gsub(/\./, "", t)
+    return t
+}
+BEGIN {
+    email = tolower(email); name = tolower(name); maintainer = tolower(maintainer)
+    if (email != "" && email == maintainer) {
+        print "the maintainer'"'"'s own address"; exit 0
+    }
+    if (email != "" && noreply != "" && email == tolower(noreply)) {
+        print "the maintainer'"'"'s own GitHub noreply address"; exit 0
+    }
+    n = split(names, list, "\n")
+    for (i = 1; i <= n; i++) {
+        if (list[i] == "" || name == "") continue
+        if (_norm(list[i]) == _norm(name)) {
+            print "the maintainer'"'"'s own name"; exit 0
+        }
+    }
+    at = index(email, "@")
+    if (at > 1) {
+        local = substr(email, 1, at - 1); domain = substr(email, at + 1)
+        mat = index(maintainer, "@")
+        mlocal = substr(maintainer, 1, mat - 1); mdomain = substr(maintainer, mat + 1)
+        if (domain != "" && domain == mdomain) {
+            if (_lev(local, mlocal) <= 2) {
+                print "one or two edits from the maintainer'"'"'s address"; exit 0
+            }
+            if (_plain(local) == _plain(mlocal)) {
+                print "the maintainer'"'"'s address with the dots or a tag changed"; exit 0
+            }
+        }
+    }
+    exit 1
+}
+'
+
+# Why this identity is the maintainer rather than a contributor, printed on
+# stdout, exit 0 when it is. $1 is the address, $2 the name a commit carries.
+git_identity_maintainer_shaped() {
+    [ -n "${1:-}${2:-}" ] || return 1
+    awk -v email="${1:-}" -v name="${2:-}" \
+        -v maintainer="$GIT_IDENTITY_MAINTAINER" \
+        -v names="$GIT_IDENTITY_MAINTAINER_NAMES" \
+        -v noreply="$GIT_IDENTITY_ALSO" \
+        "$_GIT_IDENTITY_SHAPED_AWK"
+}
+
+# Everyone whose commits this repository may carry: the maintainer MAINTAINERS
+# names, and every address CONTRIBUTORS records that is not the maintainer
+# himself. One space-separated list, because that is the shape the push guard
+# reads. A missing CONTRIBUTORS is a repository with no contributor yet, not an
+# error.
+GIT_IDENTITY_ALLOWED=$(
+    printf '%s\n' "$GIT_IDENTITY_EMAIL"
+    sed -n 's/^E:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$_contributors" 2>/dev/null |
+    while IFS= read -r _address; do
+        [ -n "$_address" ] || continue
+        if _why=$(git_identity_maintainer_shaped "$_address"); then
+            printf 'ci/git-identity.sh: not allowing %s: %s, and a contributor is never the maintainer\n' \
+                "$_address" "$_why" >&2
+            continue
+        fi
+        printf '%s\n' "$_address"
+    done
+)
+GIT_IDENTITY_ALLOWED=$(printf '%s\n' "$GIT_IDENTITY_ALLOWED" | tr '\n' ' ')
+unset _top _maintainers _contributors _address _why
 
 export GIT_AUTHOR_NAME="$GIT_IDENTITY_NAME"
 export GIT_AUTHOR_EMAIL="$GIT_IDENTITY_EMAIL"
