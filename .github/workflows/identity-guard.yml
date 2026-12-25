@@ -1,0 +1,28 @@
+name: identity guard
+
+# Every commit a push carries is authored and committed by somebody this
+# repository records, and the guard files it carries are patuh's copies. The
+# check itself lives in cetakan, so it is fixed in one place for the family.
+#
+# This repository has no other workflow that runs on push: contributors.yml is a
+# guard copy and stays byte-identical to patuh's, so the check gets its own file.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    # The reusable workflow asks for contents: read, and a caller whose own
+    # permissions do not grant it fails at startup with no job and no log. The
+    # job asks for it here so it does not depend on what its host workflow grants.
+    permissions:
+      contents: read
+    # Every commit a push carries is authored and committed by somebody this
+    # repository records, and the guard files it carries are patuh's copies.
+    # The check itself lives in cetakan so it can be fixed in one place.
+    uses: irvan-putra/cetakan/.github/workflows/identity-guard.yml@8fe55c9688972d191284bbfa159928b725fd6a47
+    with:
+      before: ${{ github.event.before }}
