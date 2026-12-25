@@ -6,6 +6,9 @@ The site is a single static page in Bahasa Indonesia, served with GitHub Pages (
 
 ## Contributing
 
+After cloning, run `sh ci/install-hooks.sh` once, so the identity check runs
+before every commit.
+
 Content changes are welcome via pull request.
 
 ## License
