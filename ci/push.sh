@@ -2,8 +2,12 @@
 # Push only what carries the checked identity.
 #
 #     ci/push.sh [remote] [branch]
+#     ci/push.sh --commit <git commit arguments>
 #
-# Defaults to origin and the current branch. Before pushing it sets the
+# Defaults to origin and the current branch. With --commit it makes the commit first, with the
+# identity set from the repository's own files, and refuses when the commit it just made does not
+# carry that identity: creating a commit and pushing it are one act, so a commit written with
+# whatever the sandbox had configured never reaches the remote at all. Before pushing it sets the
 # identity from ci/git-identity.sh, then refuses to push when any commit in
 # the range carries an author or committer that is not one of the addresses the
 # repository records (the maintainer in MAINTAINERS, the people in CONTRIBUTORS),
@@ -24,6 +28,24 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/git-identity.sh"
+
+# --commit: make the commit here, with the identity ci/git-identity.sh set and verified above,
+# then carry on to the push. Read the commit back before anything leaves the machine.
+if [ "${1:-}" = "--commit" ]; then
+    shift
+    git commit "$@"
+    made_author=$(git log -1 --format='%ae')
+    made_committer=$(git log -1 --format='%ce')
+    made_name=$(git log -1 --format='%an')
+    if [ "$made_author" != "$GIT_IDENTITY_EMAIL" ] || [ "$made_committer" != "$GIT_IDENTITY_EMAIL" ]; then
+        echo "ci/push.sh: the commit just made is $made_name <$made_author>, committed by <$made_committer>," >&2
+        echo "ci/push.sh: not $GIT_IDENTITY_NAME <$GIT_IDENTITY_EMAIL>. Refusing to push it; amend it" >&2
+        echo "ci/push.sh: with git commit --amend --reset-author before going on." >&2
+        exit 1
+    fi
+    echo "ci/push.sh: committed $(git rev-parse --short HEAD) as $made_name <$made_author>"
+    set -- origin "$(git rev-parse --abbrev-ref HEAD)"
+fi
 
 remote=${1:-origin}
 branch=${2:-$(git rev-parse --abbrev-ref HEAD)}
