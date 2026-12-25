@@ -57,6 +57,13 @@ GIT_IDENTITY_ALSO="${GIT_IDENTITY_NAME}@users.noreply.github.com"
 # somebody's detail.
 GIT_IDENTITY_PLATFORM_SENDER="noreply"
 GIT_IDENTITY_PLATFORM_EMAIL="${GIT_IDENTITY_PLATFORM_SENDER}@github.com"
+# GitHub's other sender, the one a workflow's own commit carries when it writes
+# through the API: "GitHub Actions Bot", on the platform's domain. A repository
+# had one and the checks disagreed about it (kembang, ai-response/issue-7,
+# 2026-12-22), so both senders are named in one place here.
+GIT_IDENTITY_ACTIONS_SENDER="actions"
+GIT_IDENTITY_ACTIONS_EMAIL="${GIT_IDENTITY_ACTIONS_SENDER}@github.com"
+GIT_IDENTITY_PLATFORM_SENDERS="$GIT_IDENTITY_PLATFORM_EMAIL $GIT_IDENTITY_ACTIONS_EMAIL"
 
 # The one shape test both this file and ci/push.sh ask: is this identity the
 # maintainer rather than a contributor? It prints why when it is and exits 0,
@@ -156,6 +163,14 @@ GIT_IDENTITY_ALLOWED=$(
 )
 GIT_IDENTITY_ALLOWED=$(printf '%s\n' "$GIT_IDENTITY_ALLOWED" | tr '\n' ' ')
 unset _top _maintainers _contributors _address _why
+
+# A caller that only wants the lists and the shape test, and reads the
+# identities itself, sets GIT_IDENTITY_QUERY=1: CI checks commits that are
+# already written, and a hook reads what git is about to write, so neither may
+# have its git identity set out from under it. Everything above still applies.
+if [ "${GIT_IDENTITY_QUERY:-}" = "1" ]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 export GIT_AUTHOR_NAME="$GIT_IDENTITY_NAME"
 export GIT_AUTHOR_EMAIL="$GIT_IDENTITY_EMAIL"

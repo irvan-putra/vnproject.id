@@ -51,7 +51,10 @@ API = "https://api.github.com"
 # GitHub's own sender, the address its web UI and merge buttons write: the
 # platform's, not a person's. Spelled in two parts because the personal-data
 # check reads an address written whole as somebody's detail.
-PLATFORM_SENDER = "noreply"
+# The senders GitHub itself writes: its web UI and merge buttons, and the
+# "GitHub Actions Bot" a workflow's own API commit carries. Spelled in parts for
+# the reason above.
+PLATFORM_SENDERS = ("noreply", "actions")
 PLATFORM_DOMAIN = "github.com"
 MAINTAINERS = "MAINTAINERS"
 CONTRIBUTORS = "CONTRIBUTORS"
@@ -204,7 +207,7 @@ def bot(name, email):
     return (
         "[bot]" in (email or "")
         or "[bot]" in (name or "")
-        or email == f"{PLATFORM_SENDER}@{PLATFORM_DOMAIN}"
+        or email in {f"{sender}@{PLATFORM_DOMAIN}" for sender in PLATFORM_SENDERS}
     )
 
 

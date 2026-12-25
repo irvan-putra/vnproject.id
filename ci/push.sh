@@ -48,11 +48,11 @@ fi
 # One identity may this push carry: a recorded address, a bot, the platform's
 # own sender, or an address named for this push alone.
 identity_allowed() {  # email name
-    case " $GIT_IDENTITY_ALLOWED $GIT_IDENTITY_PLATFORM_EMAIL ${PUSH_IDENTITY_ALLOW:-} " in
+    case " $GIT_IDENTITY_ALLOWED $GIT_IDENTITY_PLATFORM_SENDERS ${PUSH_IDENTITY_ALLOW:-} " in
         *" $1 "*) return 0 ;;
     esac
     case "$1" in
-        *"[bot]"*|"$GIT_IDENTITY_PLATFORM_EMAIL") return 0 ;;
+        *"[bot]"*) return 0 ;;
     esac
     case "${2:-}" in
         *"[bot]"*) return 0 ;;
