@@ -11,6 +11,12 @@
 # exits 0 having installed nothing, because that is a hook that looks installed
 # and is not.
 #
+# CI is the one place it installs nothing and says so: no job commits from a
+# working clone, so a hook there protects nothing, and fetching one makes every
+# job depend on raw.githubusercontent.com. On 2026-12-27 four 503s from that CDN
+# failed npm ci and took the golden-path walk down before it ran. The pin is
+# still parsed first, so a malformed pin is still red everywhere.
+#
 # If cetakan is ever rewritten, the pinned sha stops existing and this fails
 # loudly until the pin is moved. That is the accepted cost of having one copy.
 set -eu
@@ -29,6 +35,13 @@ if [ -z "$ref" ] || [ -z "$pre" ] || [ -z "$push" ]; then
     echo "install-hooks: $pin does not name a ref and two digests on its first line" >&2
     echo "install-hooks: the line reads REF=<40 hex> PRE_COMMIT=<64 hex> PRE_PUSH=<64 hex>" >&2
     exit 1
+fi
+
+# No hook in CI, and no network call to find that out. GitHub Actions sets CI and
+# GITHUB_ACTIONS; either one is enough.
+if [ "${CI:-}" = "true" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "install-hooks: CI, so nothing is installed here and nothing is fetched"
+    exit 0
 fi
 
 dest="$root/.git/cetakan-hooks"

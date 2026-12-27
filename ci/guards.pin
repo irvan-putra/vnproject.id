@@ -1,0 +1,17 @@
+# The references this repository's checks compare against.
+#
+# Written by patuh's tools/sync_push_guard.py when it last ran, so the checks read it and
+# never the network: an unreachable server cannot turn a green repository red, while a
+# guard copy that really drifted still fails. One line per guard copy, keyed by its path,
+# then the hook line this repository's ci/hooks.pin carries (HOOKS=), and IDENTITY=/PUSH=
+# for the checks that name those two files directly.
+ci/git-identity.sh=c5588288c75f3560bdd823e926d0727c46b43a18fddeff5cabc7820bd4690cda
+IDENTITY=c5588288c75f3560bdd823e926d0727c46b43a18fddeff5cabc7820bd4690cda
+ci/push.sh=03ef9b7ebdc82cb78be2acd5ea50b634a52f2c7059fe76aa6d0d6c5b671e6426
+PUSH=03ef9b7ebdc82cb78be2acd5ea50b634a52f2c7059fe76aa6d0d6c5b671e6426
+ci/record-contributor.py=f3a734f33bdbf030a4e649b28ef1cbd70769b221294ba3cef904521bd741a03e
+.github/workflows/contributors.yml=994e840bb65efaf2b4831bfdd3afa45b0f065f0db208ebd3ebbeb53f9cdf2047
+MAINTAINERS=c73248dd8cd3c1ea935dbe4cf6efa075b92283fafe5924a6d2b0d7d4d79e87f2
+ci/install-hooks.sh=02abcb845bc482617c3c9ca0c76699085b02dab615af2a183dee672fa9f10e5d
+ci/hooks.pin=4d7051861303671f14bcde124e154cd7cf123c63ce8b4768d34f0b1b9a2ec21d
+HOOKS=REF=3c4ea725ebc96e3043f377973ec4c48448e1d861 PRE_COMMIT=09a7519adf9d7035a4950da704c80d3312bc614c19f8fb42fbae348ac744caa3 PRE_PUSH=aa5748d76167b6db51e245733fc1a0589ffad4bb17b745fb7a22ff19389c1e40
