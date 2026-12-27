@@ -14,3 +14,5 @@ Content changes are welcome via pull request.
 ## License
 
 MIT - see [LICENSE](LICENSE).
+
+The work on this repository is tracked in its [issues](https://github.com/irvan-putra/vnproject.id/issues).
