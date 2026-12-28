@@ -127,9 +127,16 @@ fi
 want=$(git rev-parse HEAD)
 git push "$remote" "$branch"
 
-got=$(git ls-remote "$remote" "refs/heads/$branch" | cut -f1)
-if [ -n "$got" ] && [ "$got" != "$want" ]; then
-    echo "ci/push.sh: the remote's $branch is $got, not the $want that was verified" >&2
+# Read the branch back in its own step. Through a pipe the check would take cut's exit status, so a
+# failed ls-remote would read as "the branch is not there" and the check would pass unverified; and
+# "if there is something and it is wrong" passes when there is nothing, which is the same hole.
+if ! listed=$(git ls-remote "$remote" "refs/heads/$branch"); then
+    echo "ci/push.sh: could not read $branch back from $remote, so the push is unverified" >&2
+    exit 1
+fi
+got=$(printf '%s\n' "$listed" | cut -f1)
+if [ -z "$got" ] || [ "$got" != "$want" ]; then
+    echo "ci/push.sh: the remote's $branch is '${got:-missing}', not the $want that was verified" >&2
     exit 1
 fi
 echo "ci/push.sh: pushed $branch at $want, author and committer $GIT_IDENTITY_EMAIL"

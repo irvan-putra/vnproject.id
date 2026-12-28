@@ -44,8 +44,123 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
+
+# The shared-budget guard, inline rather than imported. This file is one of the guard copies
+# tools/sync_push_guard.py puts into every repository, and a copy that needs a module beside it is
+# not a copy anyone can trust to be complete: synced without the module it dies at import on every
+# push to main (proved in a sandbox 2026-12-27). Same wording and the same bound as
+# tools/api_budget.py, which the audit, the aggregate and the gate pin use.
+BUDGET_WAIT_LIMIT = 900.0
+BUDGET_FLOOR = int(os.environ.get("PATUH_BUDGET_FLOOR") or 200)
+BUDGET_API = "https://api.github.com"
+
+
+class BudgetTooFar(RuntimeError):
+    """The window is further out than this job will wait."""
+
+
+def budget_reset_wait(headers):
+    """Seconds until the API's window turns, from the headers a refusal carries."""
+    try:
+        reset = (headers or {}).get("X-RateLimit-Reset")
+        if reset:
+            return max(0.0, float(reset) - time.time())
+        retry = (headers or {}).get("Retry-After")
+        if retry:
+            return max(0.0, float(retry))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return None
+
+
+def budget_spent(headers):
+    """True when a refusal is the shared budget rather than a refusal about this request."""
+    try:
+        return str((headers or {}).get("x-ratelimit-remaining", "")).strip() == "0"
+    except (AttributeError, TypeError):
+        return False
+
+
+def budget_pool(token, api=BUDGET_API, timeout=30):
+    """(remaining, seconds until the window turns) from the unmetered rate-limit endpoint."""
+    headers = {
+        "User-Agent": "patuh-record-contributor",
+        "Accept": "application/vnd.github+json",
+    }
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(api + "/rate_limit", headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        doc = json.loads(r.read().decode("utf-8"))
+    core = (doc.get("resources") or {}).get("core") or doc.get("rate") or {}
+    remaining, reset = core.get("remaining"), core.get("reset")
+    left = None if reset is None else max(0.0, float(reset) - time.time())
+    return (None if remaining is None else int(remaining)), left
+
+
+def _budget_too_far(where, remaining, wait, wait_limit):
+    if wait is None:
+        window = "the window is not named"
+    else:
+        window = f"the window is {wait:.0f}s away, past the {wait_limit:.0f}s this job will wait"
+    left = "an unknown number" if remaining is None else f"{remaining:d}"
+    return BudgetTooFar(
+        f"{where or 'budget'}: the installation's budget is spent ({left} left) and {window}; "
+        "stopping without calling"
+    )
+
+
+def await_budget(
+    token,
+    floor=None,
+    wait_limit=BUDGET_WAIT_LIMIT,
+    log=print,
+    sleep=time.sleep,
+    pool_fn=None,
+    api=BUDGET_API,
+    timeout=30,
+):
+    """Ask the shared pool before the first call. "read" if it called at once, "waited" if not."""
+    floor = BUDGET_FLOOR if floor is None else floor
+    try:
+        remaining, wait = (pool_fn or budget_pool)(token, api=api, timeout=timeout)
+    except Exception as e:
+        # Not knowing the count is not a reason to stop: the calls themselves answer for it.
+        log(f"budget: the shared pool could not be read ({e}); calling without waiting")
+        return "read"
+    if remaining is None or remaining > floor:
+        left = "an unread count" if remaining is None else f"{remaining:d}"
+        log(f"budget: {left} left in the shared pool, floor {floor:d}; calling now")
+        return "read"
+    if wait is None or wait > wait_limit:
+        raise _budget_too_far(api, remaining, wait, wait_limit)
+    log(
+        f"budget: {remaining:d} left, under the floor of {floor:d}; "
+        f"waiting {wait:.0f}s for the window the API names"
+    )
+    sleep(wait)
+    log(f"budget: waited {wait:.0f}s for the window; reading now")
+    return "waited"
+
+
+def wait_or_fail(
+    headers, where="", wait_limit=BUDGET_WAIT_LIMIT, log=print, sleep=time.sleep
+):
+    """The same decision from a refusal's headers. Waits and returns "waited", or raises."""
+    wait = budget_reset_wait(headers)
+    if wait is None or wait > wait_limit:
+        raise _budget_too_far(where, None, wait, wait_limit)
+    log(
+        "budget: the API refused a call ({}); waiting {:.0f}s for the window, then one retry".format(
+            where or "no url", wait
+        )
+    )
+    sleep(wait)
+    return "waited"
+
 
 API = "https://api.github.com"
 # GitHub's own sender, the address its web UI and merge buttons write: the
@@ -96,9 +211,20 @@ def call(method, path, body=None, accept="application/vnd.github+json"):
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
-        raise SystemExit(
-            f"record-contributor: {method} {path} failed: {e.code} {e.read()[:300]}"
-        ) from None
+        if not budget_spent(e.headers):
+            raise SystemExit(
+                f"record-contributor: {method} {path} failed: {e.code} {e.read()[:300]}"
+            ) from None
+        # The shared budget, not a refusal about this call: wait for the window and retry once.
+        wait_or_fail(e.headers, where=f"{method} {path}")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+        except urllib.error.HTTPError as again:
+            raise SystemExit(
+                f"record-contributor: {method} {path} failed: {again.code} "
+                f"{again.read()[:300]}, after waiting for the budget window"
+            ) from None
     return json.loads(raw) if raw.strip() else {}
 
 
@@ -314,6 +440,10 @@ def read_file(repo, path):
 
 
 def main():
+    # Ask the shared pool before the first call. This job makes a handful of calls and needs them
+    # all to land: a spent budget used to make it red for a reason that was not about a
+    # contributor at all (Irvan, app chat 2026-12-27 21:44).
+    await_budget(token())
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if "/" not in repo:
         sys.exit("record-contributor: no GITHUB_REPOSITORY")
