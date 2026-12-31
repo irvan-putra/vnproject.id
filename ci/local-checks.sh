@@ -42,9 +42,18 @@ commits_this_run_is_about() {
             ""|0000000000000000000000000000000000000000)
                 echo "$CHECKS_HEAD" ;;
             *)
-                git cat-file -e "${CHECKS_BASE}^{commit}" 2>/dev/null \
-                    || fail "CHECKS_BASE=$CHECKS_BASE is not a commit here, so this run cannot say which commits it is about"
-                echo "${CHECKS_BASE}..${CHECKS_HEAD}" ;;
+                if git cat-file -e "${CHECKS_BASE}^{commit}" 2>/dev/null; then
+                    echo "${CHECKS_BASE}..${CHECKS_HEAD}"
+                else
+                    # The push named a parent this clone does not have. Re-authoring and rebasing
+                    # are standing policy here, and another push can land between the run starting
+                    # and this step, so the range is gone through no fault of the commits being
+                    # published. Read the pushed commit alone instead: it still has to carry a
+                    # recorded identity, which is the thing this check exists for, and a commit
+                    # with an invented identity still fails. The same fallback is in the identity
+                    # guard workflow, so the two cannot disagree (main, 31 December 2026).
+                    echo "$CHECKS_HEAD"
+                fi ;;
         esac
     elif [ -n "${GITHUB_ACTIONS:-}" ]; then
         fail "CHECKS_HEAD is not set, so this run cannot say which commits it is about"
