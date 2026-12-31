@@ -56,6 +56,19 @@ fi
 
 # The range being pushed: everything on this branch that the remote branch
 # does not already have.
+#
+# The branch is fetched first. A tracking ref is only as new as the last fetch, and on a fork a
+# stale one puts the base deep in the imported upstream history - which is how pantau's push on 31
+# December 2026 was refused over commits by the upstream project this fork never authored. A
+# failed fetch is not fatal, because the tracking ref is still the best answer there is, but it is
+# said out loud: the range then means something weaker.
+if git fetch -q "$remote" "$branch" 2>/dev/null; then
+    if git rev-parse --verify -q FETCH_HEAD >/dev/null 2>&1; then
+        git update-ref "refs/remotes/$remote/$branch" "$(git rev-parse FETCH_HEAD)" 2>/dev/null || true
+    fi
+else
+    echo "ci/push.sh: could not fetch $remote/$branch, so the range is judged against the last known head" >&2
+fi
 if git rev-parse --verify -q "refs/remotes/$remote/$branch" >/dev/null; then
     base=$(git merge-base HEAD "refs/remotes/$remote/$branch" 2>/dev/null || true)
 else
@@ -65,6 +78,21 @@ if [ -n "$base" ]; then
     range="$base..HEAD"
 else
     range="HEAD"
+fi
+
+# On a fork the upstream project's commits are not this fork's to answer for. When there is a
+# remote named upstream, everything reachable from its branch is left out of the range and the
+# number left out is printed, so the output says what it did instead of narrowing in silence.
+commits=$(git rev-list "$range" 2>/dev/null || true)
+upstream="refs/remotes/upstream/$branch"
+if git rev-parse --verify -q "$upstream" >/dev/null 2>&1; then
+    kept=$(git rev-list "$range" --not "$upstream" 2>/dev/null || true)
+    all_count=$(printf '%s\n' "$commits" | grep -c . || true)
+    kept_count=$(printf '%s\n' "$kept" | grep -c . || true)
+    if [ "$all_count" != "$kept_count" ]; then
+        echo "ci/push.sh: skipping $((all_count - kept_count)) commits the upstream project authored" >&2
+    fi
+    commits="$kept"
 fi
 
 # One identity may this push carry: a recorded address, a bot, the platform's
@@ -106,7 +134,9 @@ refuse_identity() {  # sha name email
 # refusals collected here survive the loop.
 _log=$(mktemp)
 trap 'rm -f "$_log"' EXIT
-git log --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$range" > "$_log"
+for _sha in $commits; do
+    git log -1 --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$_sha" >> "$_log"
+done
 while IFS='	' read -r _sha _an _ae _cn _ce; do
     [ -n "$_sha" ] || continue
     refuse_identity "$_sha" "$_an" "$_ae"
