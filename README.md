@@ -15,7 +15,6 @@ Content changes are welcome via pull request.
 
 Open work, grouped by area. Each line is one issue and the issue holds the detail.
 
-- [Mutation testing: mutmut, the gate and the first measurement](https://github.com/irvan-putra/vnproject.id/issues/3)
 
 
 ## License
