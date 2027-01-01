@@ -11,7 +11,7 @@ M:	Irvan Putra <irvan.putra@gmail.com>
 S:	Maintained
 F:	*
 
-# ci/git-identity.sh reads the first M: entry above: it sets the commit identity
-# from that address and refuses to go on when the file names none, and ci/push.sh
-# refuses to publish a commit that carries any other. Commits here are authored
+# The identity guard reads the first M: entry above: it sets the commit identity from
+# that address and refuses to go on when the file names none, and ci/push.sh refuses
+# to publish a commit that carries any other. Commits here are authored
 # and committed as irvan-putra with that address.

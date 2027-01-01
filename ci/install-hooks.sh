@@ -6,10 +6,9 @@
 #     sh ci/install-hooks.sh
 #
 # It fetches the hook at the pinned full sha, checks its sha256 against the
-# digest the line carries, and installs it only on a match. The names git runs
-# are wrappers around the fetched files: cetakan's hook first, then this
-# repository's own identity guard, ci/pre-push-identity.sh, which every
-# repository carries (patuh's guard copies, synced by tools/sync_push_guard.py).
+# digest the line carries, and installs it only on a match. The names git runs are wrappers: the
+# pre-commit slot is cetakan's fetched hook, and the pre-push slot is the installed identity guard,
+# which this repository does not carry and which sh ci/install-push-guard.sh puts there.
 # On 1 January 2027 a commit carried the agent's address, ci/push.sh printed its
 # refusal and was not used, and a plain `git push` published it, because the
 # identity guard lived in ci/push.sh and the hook did not ask for it. A guard that
@@ -94,10 +93,10 @@ cp "$tmp/pre-push" "$dest/cetakan-pre-push"
 chmod 755 "$dest/cetakan-pre-commit" "$dest/cetakan-pre-push"
 
 # The fetched hooks keep their own names and their pinned digests; the names git
-# runs are these wrappers, so one hook directory holds cetakan's check and this
-# repository's identity guard. A clone that has not been synced yet has no
-# ci/pre-push-identity.sh: the wrapper then runs cetakan's hook alone rather than
-# failing every push, and the patuh check names the missing copy.
+# runs are these wrappers. The pre-push slot belongs to the installed identity guard and nothing
+# else: cetakan's own pre-push body is the older copy of that same check and it sourced
+# ci/git-identity.sh, which no repository carries any more, so installing it beside the guard would
+# refuse every push with a message about a file nobody has.
 cat > "$dest/pre-commit" <<'HOOK'
 #!/bin/sh
 # cetakan's pre-commit, and nothing of this repository's to add to it.
@@ -107,17 +106,19 @@ HOOK
 
 cat > "$dest/pre-push" <<'HOOK'
 #!/bin/sh
-# cetakan's pre-push, then this repository's identity guard, on the same lines: a
-# push ci/push.sh would refuse is refused here too, whether or not anyone
-# remembered to use ci/push.sh. The ref lines arrive on stdin once, so they are
-# kept and handed to both hooks.
+# The installed identity guard, and nothing else: a push ci/push.sh would refuse is refused here
+# too, whether or not anyone remembered to use ci/push.sh. The ref lines arrive on stdin once, so
+# they are kept and handed to the guard. A clone with no installed guard refuses the push and says
+# how to install one, because a hook that looks installed and is not is worse than no hook.
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp"
-dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-"$dir/cetakan-pre-push" "$@" < "$tmp" || exit $?
-guard=$(git rev-parse --show-toplevel)/ci/pre-push-identity.sh
-[ -f "$guard" ] || exit 0
+guard=$(git rev-parse --git-dir)/hooks/pre-push
+if [ ! -f "$guard" ]; then
+    echo "pre-push: no identity guard is installed in this clone, so the push is refused" >&2
+    echo "pre-push: run sh ci/install-push-guard.sh once, then push again" >&2
+    exit 1
+fi
 exec sh "$guard" "$@" < "$tmp"
 HOOK
 
@@ -131,10 +132,10 @@ if [ "$resolved" != "$dest" ]; then
     echo "install-hooks: in an agent sandbox that is core.hooksPath=/dev/null set outside this" >&2
     echo "install-hooks: clone; CI still checks the same identity." >&2
 fi
-echo "install-hooks: installed pre-commit and pre-push from cetakan $ref"
-if [ -f "$root/ci/pre-push-identity.sh" ]; then
-    echo "install-hooks: the pre-push hook also runs this repository's ci/pre-push-identity.sh"
+echo "install-hooks: installed pre-commit from cetakan $ref, and the pre-push wrapper"
+if [ -f "$(git rev-parse --git-dir)/hooks/pre-push" ]; then
+    echo "install-hooks: the pre-push hook runs the installed identity guard"
 else
-    echo "install-hooks: this clone carries no ci/pre-push-identity.sh, so the identity guard is not" >&2
-    echo "install-hooks: installed; run patuh's tools/sync_push_guard.py on this clone" >&2
+    echo "install-hooks: no identity guard is installed in this clone yet, so the pre-push hook will" >&2
+    echo "install-hooks: refuse every push until one is; run sh ci/install-push-guard.sh" >&2
 fi

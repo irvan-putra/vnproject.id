@@ -8,8 +8,8 @@
 # identity set from the repository's own files, and refuses when the commit it just made does not
 # carry that identity: creating a commit and pushing it are one act, so a commit written with
 # whatever the sandbox had configured never reaches the remote at all. Before pushing it sets the
-# identity from ci/git-identity.sh, then refuses to push when any commit in
-# the range carries an author or committer that is not one of the addresses the
+# identity from the installed guard and then hands the push to that same guard, which refuses when
+# any commit in the range carries an author or committer that is not one of the addresses the
 # repository records (the maintainer in MAINTAINERS, the people in CONTRIBUTORS),
 # a bot's address, or an address you have explicitly allowed for this push:
 #
@@ -27,9 +27,23 @@
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-. "$here/git-identity.sh"
+# The rules live in the guard, and the guard is installed rather than copied: cetakan holds it, and
+# sh ci/install-push-guard.sh writes it to this clone's hooks directory. Sourcing it here is what
+# makes ci/push.sh and a plain `git push` refuse the same commits by the same rules, instead of two
+# copies of the rules drifting apart. A clone with no guard is refused rather than pushed unchecked.
+# --git-dir, not --git-path hooks: an agent sandbox sets core.hooksPath=/dev/null outside the
+# clone, and --git-path hooks honours that, so the route would look for a guard that can never
+# be installed. The installer writes to this same path.
+guard=$(git rev-parse --git-dir)/hooks/pre-push
+if [ ! -f "$guard" ]; then
+    echo "ci/push.sh: no installed guard at $guard, so this push would go out unchecked" >&2
+    echo "ci/push.sh: run sh ci/install-push-guard.sh once in this clone, then push again" >&2
+    exit 1
+fi
+GIT_IDENTITY_SET=1
+. "$guard"
 
-# --commit: make the commit here, with the identity ci/git-identity.sh set and verified above,
+# --commit: make the commit here, with the identity the installed guard set and verified above,
 # then carry on to the push. Read the commit back before anything leaves the machine.
 if [ "${1:-}" = "--commit" ]; then
     shift
@@ -109,62 +123,15 @@ if git rev-parse --verify -q "$upstream" >/dev/null 2>&1; then
     commits="$kept"
 fi
 
-# One identity may this push carry: a recorded address, a bot, the platform's
-# own sender, or an address named for this push alone.
-identity_allowed() {  # email name
-    case " $GIT_IDENTITY_ALLOWED $GIT_IDENTITY_PLATFORM_SENDERS ${PUSH_IDENTITY_ALLOW:-} " in
-        *" $1 "*) return 0 ;;
-    esac
-    case "$1" in
-        *"[bot]"*) return 0 ;;
-    esac
-    case "${2:-}" in
-        *"[bot]"*) return 0 ;;
-    esac
-    return 1
-}
-
-bad=""
-refuse_identity() {  # sha name email
-    # The maintainer's own address is the checked identity itself: it is what
-    # every commit here carries, so it is allowed before the shape test runs.
-    if [ "$3" = "$GIT_IDENTITY_EMAIL" ]; then
-        return 0
-    fi
-    if _why=$(git_identity_maintainer_shaped "$3" "$2"); then
-        bad="$bad
-  $(printf '%.12s' "$1") $2 <$3>: $_why, and a contributor is never the maintainer"
-        return 0
-    fi
-    if identity_allowed "$3" "$2"; then
-        return 0
-    fi
-    bad="$bad
-  $(printf '%.12s' "$1") $2 <$3>"
-}
-
-# Author and committer both: this environment exports a committer identity of
-# its own, which is exactly what the guard is for. Read through a file, so the
-# refusals collected here survive the loop.
-_log=$(mktemp)
-trap 'rm -f "$_log"' EXIT
-for _sha in $commits; do
-    git log -1 --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$_sha" >> "$_log"
-done
-while IFS='	' read -r _sha _an _ae _cn _ce; do
-    [ -n "$_sha" ] || continue
-    refuse_identity "$_sha" "$_an" "$_ae"
-    refuse_identity "$_sha" "$_cn" "$_ce"
-done < "$_log"
-rm -f "$_log"
-trap - EXIT
-
-if [ -n "$bad" ]; then
-    echo "ci/push.sh: refusing to push, these commits do not carry the checked identity $GIT_IDENTITY_EMAIL:" >&2
-    echo "$bad" >&2
-    echo "ci/push.sh: rewrite them (git commit --amend --reset-author, or rebase) or pass the" >&2
-    echo "ci/push.sh: addresses you have checked in PUSH_IDENTITY_ALLOW. The maintainer's own" >&2
-    echo "ci/push.sh: name and address, and an address one or two edits from it, are never allowed." >&2
+# The commits this push carries are judged by the guard, on the same lines git hands a real
+# pre-push hook: <local ref> <local sha> <remote ref> <remote sha>. A base of all zeroes is a branch
+# the remote does not have yet, and the guard then judges the commits no remote already holds.
+ZERO=0000000000000000000000000000000000000000
+if printf '%s %s %s %s\n' "refs/heads/$branch" "$(git rev-parse HEAD)" \
+        "refs/heads/$branch" "${base:-$ZERO}" | sh "$guard"; then
+    :
+else
+    echo "ci/push.sh: the guard refused this push; nothing was sent" >&2
     exit 1
 fi
 

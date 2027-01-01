@@ -92,11 +92,11 @@ identity() {
 }
 
 guards() {
-    for f in ci/git-identity.sh ci/push.sh ci/record-contributor.py; do
+    for f in ci/push.sh ci/record-contributor.py; do
         [ -f "$f" ] || fail "$f is missing, so the guard copies are not here"
     done
     [ -f ci/guards.pin ] || fail "ci/guards.pin is missing, so there is nothing to compare the guard copies against"
-    for pair in git-identity.sh:IDENTITY push.sh:PUSH; do
+    for pair in push.sh:PUSH; do
         file="ci/${pair%%:*}"
         want=$(pinned "${pair##*:}")
         printf '%s' "$want" | grep -q '^[0-9a-f]\{64\}$' \
@@ -105,7 +105,7 @@ guards() {
         [ "$got" = "$want" ] \
             || fail "$file does not match the hash pinned in ci/guards.pin, so it has drifted from patuh's copy"
     done
-    echo "guards: git-identity.sh and push.sh match the hashes pinned in ci/guards.pin"
+    echo "guards: push.sh matches the hash pinned in ci/guards.pin; the identity guard is\n    fetched by ci/install-push-guard.sh and checked by cetakan's identity workflow, not by a pin"
 }
 
 pins() {
