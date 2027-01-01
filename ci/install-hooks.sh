@@ -6,7 +6,14 @@
 #     sh ci/install-hooks.sh
 #
 # It fetches the hook at the pinned full sha, checks its sha256 against the
-# digest the line carries, and installs it only on a match. If it cannot fetch,
+# digest the line carries, and installs it only on a match. The names git runs
+# are wrappers around the fetched files: cetakan's hook first, then this
+# repository's own identity guard, ci/pre-push-identity.sh, which every
+# repository carries (patuh's guard copies, synced by tools/sync_push_guard.py).
+# On 1 January 2027 a commit carried the agent's address, ci/push.sh printed its
+# refusal and was not used, and a plain `git push` published it, because the
+# identity guard lived in ci/push.sh and the hook did not ask for it. A guard that
+# only runs where someone remembered to route through it is not a guard. If it cannot fetch,
 # or the digest does not match, it fails and says the clone has no hook: it never
 # exits 0 having installed nothing, because that is a hook that looks installed
 # and is not.
@@ -82,8 +89,38 @@ fetch pre-commit "$pre"
 fetch pre-push "$push"
 
 mkdir -p "$dest"
-cp "$tmp/pre-commit" "$dest/pre-commit"
-cp "$tmp/pre-push" "$dest/pre-push"
+cp "$tmp/pre-commit" "$dest/cetakan-pre-commit"
+cp "$tmp/pre-push" "$dest/cetakan-pre-push"
+chmod 755 "$dest/cetakan-pre-commit" "$dest/cetakan-pre-push"
+
+# The fetched hooks keep their own names and their pinned digests; the names git
+# runs are these wrappers, so one hook directory holds cetakan's check and this
+# repository's identity guard. A clone that has not been synced yet has no
+# ci/pre-push-identity.sh: the wrapper then runs cetakan's hook alone rather than
+# failing every push, and the patuh check names the missing copy.
+cat > "$dest/pre-commit" <<'HOOK'
+#!/bin/sh
+# cetakan's pre-commit, and nothing of this repository's to add to it.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$dir/cetakan-pre-commit" "$@"
+HOOK
+
+cat > "$dest/pre-push" <<'HOOK'
+#!/bin/sh
+# cetakan's pre-push, then this repository's identity guard, on the same lines: a
+# push ci/push.sh would refuse is refused here too, whether or not anyone
+# remembered to use ci/push.sh. The ref lines arrive on stdin once, so they are
+# kept and handed to both hooks.
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp"
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+"$dir/cetakan-pre-push" "$@" < "$tmp" || exit $?
+guard=$(git rev-parse --show-toplevel)/ci/pre-push-identity.sh
+[ -f "$guard" ] || exit 0
+exec sh "$guard" "$@" < "$tmp"
+HOOK
+
 chmod 755 "$dest/pre-commit" "$dest/pre-push"
 git config --local core.hooksPath "$dest"
 
@@ -95,3 +132,9 @@ if [ "$resolved" != "$dest" ]; then
     echo "install-hooks: clone; CI still checks the same identity." >&2
 fi
 echo "install-hooks: installed pre-commit and pre-push from cetakan $ref"
+if [ -f "$root/ci/pre-push-identity.sh" ]; then
+    echo "install-hooks: the pre-push hook also runs this repository's ci/pre-push-identity.sh"
+else
+    echo "install-hooks: this clone carries no ci/pre-push-identity.sh, so the identity guard is not" >&2
+    echo "install-hooks: installed; run patuh's tools/sync_push_guard.py on this clone" >&2
+fi
