@@ -74,19 +74,33 @@ if git rev-parse --verify -q "refs/remotes/$remote/$branch" >/dev/null; then
 else
     base=""
 fi
+# The range: what this branch has that the remote does not.
+#
+# With a remote counterpart that is the merge base forward. With none - a new branch, which is how
+# a fix travels on a fork - there is no base, and the range is every commit the remote does not
+# already have. Judging all of HEAD instead was wrong: on a fork that is the imported upstream
+# project's history, and the guard refused 1054 commits by its author over a push carrying one
+# commit of ours (unggun, 1 January 2027, #56).
+range_commits() {  # extra git rev-list arguments
+    if [ -n "$base" ]; then
+        git rev-list "$base..HEAD" "$@"
+    else
+        git rev-list HEAD --not --remotes="$remote" "$@"
+    fi
+}
 if [ -n "$base" ]; then
-    range="$base..HEAD"
+    echo "ci/push.sh: range $base..HEAD"
 else
-    range="HEAD"
+    echo "ci/push.sh: no refs/remotes/$remote/$branch, so the range is every commit $remote does not already have"
 fi
 
 # On a fork the upstream project's commits are not this fork's to answer for. When there is a
 # remote named upstream, everything reachable from its branch is left out of the range and the
 # number left out is printed, so the output says what it did instead of narrowing in silence.
-commits=$(git rev-list "$range" 2>/dev/null || true)
+commits=$(range_commits 2>/dev/null || true)
 upstream="refs/remotes/upstream/$branch"
 if git rev-parse --verify -q "$upstream" >/dev/null 2>&1; then
-    kept=$(git rev-list "$range" --not "$upstream" 2>/dev/null || true)
+    kept=$(range_commits --not "$upstream" 2>/dev/null || true)
     all_count=$(printf '%s\n' "$commits" | grep -c . || true)
     kept_count=$(printf '%s\n' "$kept" | grep -c . || true)
     if [ "$all_count" != "$kept_count" ]; then
