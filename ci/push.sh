@@ -36,8 +36,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 # be installed. The installer writes to this same path.
 guard=$(git rev-parse --git-dir)/hooks/pre-push
 if [ ! -f "$guard" ]; then
-    echo "ci/push.sh: no installed guard at $guard, so this push would go out unchecked" >&2
-    echo "ci/push.sh: run sh ci/install-push-guard.sh once in this clone, then push again" >&2
+    # One line, because the reader is mid-push and needs the command and the reason, not a
+    # diagnosis: what to run, that it is once per clone, and what happens if it is skipped.
+    echo "ci/push.sh: no guard installed in this clone, so run sh ci/install-push-guard.sh once (it fetches cetakan's guard) and push again - without it this push would go out unchecked" >&2
     exit 1
 fi
 GIT_IDENTITY_SET=1

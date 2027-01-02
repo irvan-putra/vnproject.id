@@ -5,8 +5,8 @@
 # guard copy that really drifted still fails. One line per guard copy, keyed by its path,
 # then the hook line this repository's ci/hooks.pin carries (HOOKS=), and IDENTITY=/PUSH=
 # for the checks that name those two files directly.
-ci/push.sh=39cdbaa1c34e135e557e4ab3ab4a8984c73c59456da14d1d72496b0d78d679b5
-PUSH=39cdbaa1c34e135e557e4ab3ab4a8984c73c59456da14d1d72496b0d78d679b5
+ci/push.sh=90756a6597729edb003c5daf223261cd2ebbb7cc052c14e6cea74c44c45d8dc8
+PUSH=90756a6597729edb003c5daf223261cd2ebbb7cc052c14e6cea74c44c45d8dc8
 ci/record-contributor.py=a14f4c3ada2292d412f732f42cc00edaa1c66cf667f9e7409c9408f3411c4b2e
 .github/workflows/contributors.yml=994e840bb65efaf2b4831bfdd3afa45b0f065f0db208ebd3ebbeb53f9cdf2047
 MAINTAINERS=e9ebf1216ac3237aa60e9518ba089ed5d1efd7319dd508fdba00cf7df2409b40
